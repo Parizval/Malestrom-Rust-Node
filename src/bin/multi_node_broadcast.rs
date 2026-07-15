@@ -102,18 +102,20 @@ impl Node<MultiNodeBroadcastPayload> for MultiNodeBroadcast {
                             .copied()
                             .collect::<HashSet<usize>>();
 
-                        self.msg_communicated.insert(self.id, data.clone());
+                        if data.capacity() != 0 {
+                            self.msg_communicated.insert(self.id, data.clone());
 
-                        internal_message.dst = node.to_string();
-                        internal_message.body.payload =
-                            MultiNodeBroadcastPayload::InternalMessage { data };
+                            internal_message.dst = node.to_string();
+                            internal_message.body.payload =
+                                MultiNodeBroadcastPayload::InternalMessage { data };
 
-                        <MultiNodeBroadcast as Node<MultiNodeBroadcastPayload>>::send_message(
-                            internal_message.clone(),
-                            output,
-                        )?;
+                            <MultiNodeBroadcast as Node<MultiNodeBroadcastPayload>>::send_message(
+                                internal_message.clone(),
+                                output,
+                            )?;
 
-                        self.id += 1;
+                            self.id += 1;
+                        }
                     }
                 }
             }
