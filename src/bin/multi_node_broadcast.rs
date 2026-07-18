@@ -82,19 +82,19 @@ impl Node<MultiNodeBroadcastPayload> for MultiNodeBroadcast {
                 self.id += 1;
 
                 if propagation {
-                    let mut internal_message = Message {
-                        src: self.node_id.clone(),
-                        dst: String::new(),
-                        body: Body {
-                            id: Some(self.id),
-                            in_reply_to: None,
-                            payload: MultiNodeBroadcastPayload::InternalMessage {
-                                data: self.storage.clone(),
-                            },
-                        },
-                    };
-
                     for node in &self.neighbours {
+                        let mut internal_message = Message {
+                            src: self.node_id.clone(),
+                            dst: String::new(),
+                            body: Body {
+                                id: Some(self.id),
+                                in_reply_to: None,
+                                payload: MultiNodeBroadcastPayload::InternalMessage {
+                                    data: self.storage.clone(),
+                                },
+                            },
+                        };
+
                         let know_node_data = self.known.get(node).unwrap_or_else(|| panic!(""));
                         let data = self
                             .storage
@@ -102,7 +102,7 @@ impl Node<MultiNodeBroadcastPayload> for MultiNodeBroadcast {
                             .copied()
                             .collect::<HashSet<usize>>();
 
-                        if data.capacity() != 0 {
+                        if !data.is_empty() {
                             self.msg_communicated.insert(self.id, data.clone());
 
                             internal_message.dst = node.to_string();
