@@ -37,7 +37,6 @@ pub enum MultiNodeBroadcastPayload {
 struct MultiNodeBroadcast {
     id: usize,
     node_id: String,
-    neighbours: Vec<String>,
     storage: HashSet<usize>,
     known: HashMap<String, HashSet<usize>>,
     msg_communicated: HashMap<usize, HashSet<usize>>,
@@ -55,14 +54,12 @@ impl Node<MultiNodeBroadcastPayload> for MultiNodeBroadcast {
         match reply.body.payload {
             MultiNodeBroadcastPayload::Init { node_id, node_ids } => {
                 self.node_id = node_id;
-                self.neighbours = node_ids
+                node_ids
                     .into_iter()
                     .filter(|n| *n != self.node_id)
-                    .inspect(|node| {
-                        self.known.insert(node.clone(), HashSet::new());
-                    })
-                    .collect();
-
+                    .for_each(|node| {
+                        self.known.insert(node.to_string(), HashSet::new());
+                    });
                 reply.body.payload = MultiNodeBroadcastPayload::InitOk;
                 <MultiNodeBroadcast as Node<MultiNodeBroadcastPayload>>::send_message(
                     reply, output,
@@ -82,20 +79,11 @@ impl Node<MultiNodeBroadcastPayload> for MultiNodeBroadcast {
                 self.id += 1;
 
                 if propagation {
-                    for node in &self.neighbours {
-                        let mut internal_message = Message {
-                            src: self.node_id.clone(),
-                            dst: String::new(),
-                            body: Body {
-                                id: Some(self.id),
-                                in_reply_to: None,
-                                payload: MultiNodeBroadcastPayload::InternalMessage {
-                                    data: self.storage.clone(),
-                                },
-                            },
-                        };
-
-                        let know_node_data = self.known.get(node).unwrap_or_else(|| panic!(""));
+                    for node in &self.topology {
+                        let know_node_data = self
+                            .known
+                            .get(node)
+                            .unwrap_or_else(|| panic!("Failed to get the known data map."));
                         let data = self
                             .storage
                             .difference(know_node_data)
@@ -105,9 +93,15 @@ impl Node<MultiNodeBroadcastPayload> for MultiNodeBroadcast {
                         if !data.is_empty() {
                             self.msg_communicated.insert(self.id, data.clone());
 
-                            internal_message.dst = node.to_string();
-                            internal_message.body.payload =
-                                MultiNodeBroadcastPayload::InternalMessage { data };
+                            let internal_message = Message {
+                                src: self.node_id.clone(),
+                                dst: node.to_string(),
+                                body: Body {
+                                    id: Some(self.id),
+                                    in_reply_to: None,
+                                    payload: MultiNodeBroadcastPayload::InternalMessage { data },
+                                },
+                            };
 
                             <MultiNodeBroadcast as Node<MultiNodeBroadcastPayload>>::send_message(
                                 internal_message.clone(),
@@ -154,12 +148,10 @@ impl Node<MultiNodeBroadcastPayload> for MultiNodeBroadcast {
             }
             MultiNodeBroadcastPayload::InternalMessageOk => {
                 let in_reply_to = reply.body.in_reply_to.unwrap_or_else(|| panic!(""));
-                let communicated_data = self.msg_communicated.get(&in_reply_to);
 
-                if let Some(data) = communicated_data {
+                if let Some(data) = self.msg_communicated.remove(&in_reply_to) {
                     let src_node = reply.src;
-                    let known_data = self.known.entry(src_node);
-                    known_data.or_insert(data.to_owned());
+                    self.known.entry(src_node).or_default().extend(data);
                 }
             }
             MultiNodeBroadcastPayload::BroadcastOk
