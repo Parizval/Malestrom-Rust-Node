@@ -1,3 +1,11 @@
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use anyhow::Ok;
+use std::result::Result::Ok as Okay;
+
 use serde::{Deserialize, Serialize};
 use std::io::{StdoutLock, Write};
 
@@ -52,6 +60,13 @@ pub trait Node<Payload> {
         Ok(())
     }
 }
+
+pub trait MultiThreadNode<Payload> {
+    fn step(&mut self, input: Message<Payload>) -> Option<Message<Payload>>;
+
+    fn send_internal_message(&mut self) -> Option<Vec<Message<Payload>>>;
+}
+
 pub fn main_loop<S, Payload>() -> anyhow::Result<()>
 where
     S: Node<Payload> + Default,
@@ -68,6 +83,61 @@ where
         let input = input?;
         state.step(input, &mut stdout)?;
     }
+
+    Ok(())
+}
+
+pub fn multi_thread_loop<S, Payload>(sleep_duration: Duration) -> anyhow::Result<()>
+where
+    S: MultiThreadNode<Payload> + Default + std::marker::Send + 'static,
+    Payload: for<'de> Deserialize<'de> + Serialize + Sync + Send + 'static,
+{
+    let (tx, rx) = mpsc::channel::<Message<Payload>>();
+
+    let state = Arc::new(Mutex::new(S::default()));
+
+    let state_transition = Arc::clone(&state);
+
+    let tx1 = tx.clone();
+    let input_thread = thread::spawn(move || {
+        let stdin = std::io::stdin().lock();
+        let inputs = serde_json::Deserializer::from_reader(stdin).into_iter::<Message<Payload>>();
+        for input in inputs.flatten() {
+            let mut state = state_transition.lock().unwrap();
+            let reply = state.step(input);
+            if let Some(reply) = reply {
+                tx1.send(reply).unwrap();
+            }
+        }
+    });
+
+    let internal_messaging_thread = thread::spawn(move || loop {
+        thread::sleep(sleep_duration);
+
+        let mut state = state.lock().unwrap();
+        let internal_messages = state.send_internal_message();
+
+        if let Some(messages) = internal_messages {
+            for message in messages {
+                tx.send(message).unwrap();
+            }
+        }
+    });
+
+    let output_thread = thread::spawn(move || {
+        let mut stdout = std::io::stdout().lock();
+        loop {
+            if let Okay(message) = rx.recv() {
+                serde_json::to_writer(&mut stdout, &message).unwrap();
+                stdout.write_all(b"\n").unwrap();
+                stdout.flush().unwrap();
+            }
+        }
+    });
+
+    input_thread.join().unwrap();
+    internal_messaging_thread.join().unwrap();
+    output_thread.join().unwrap();
 
     Ok(())
 }
