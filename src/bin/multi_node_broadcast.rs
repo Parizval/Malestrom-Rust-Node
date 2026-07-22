@@ -130,8 +130,8 @@ impl MultiThreadNode<MultiNodeBroadcastPayload> for MultiNodeBroadcast {
                 if let Some(reply_node_data) = self.known.get_mut(&src_node) {
                     if let Some(sent_data) = self.msg_communicated.remove(&in_reply_to) {
                         reply_node_data.extend(sent_data);
-                        reply_node_data.extend(data);
                     }
+                    reply_node_data.extend(data);
                 }
 
                 None

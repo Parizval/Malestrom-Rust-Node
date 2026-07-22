@@ -3,9 +3,6 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use anyhow::Ok;
-use std::result::Result::Ok as Okay;
-
 use serde::{Deserialize, Serialize};
 use std::io::{StdoutLock, Write};
 
@@ -103,10 +100,16 @@ where
         let stdin = std::io::stdin().lock();
         let inputs = serde_json::Deserializer::from_reader(stdin).into_iter::<Message<Payload>>();
         for input in inputs.flatten() {
-            let mut state = state_transition.lock().unwrap();
-            let reply = state.step(input);
+            let reply = {
+                state_transition
+                    .lock()
+                    .expect("Failed to acquire lock")
+                    .step(input)
+            };
             if let Some(reply) = reply {
-                tx1.send(reply).unwrap();
+                if tx1.send(reply).is_err() {
+                    return;
+                }
             }
         }
     });
@@ -114,22 +117,27 @@ where
     let internal_messaging_thread = thread::spawn(move || loop {
         thread::sleep(sleep_duration);
 
-        let mut state = state.lock().unwrap();
-        let internal_messages = state.send_internal_message();
+        let internal_messages = {
+            state
+                .lock()
+                .expect("Failed to acquire lock")
+                .send_internal_message()
+        };
 
         for message in internal_messages {
-            tx.send(message).unwrap();
+            if tx.send(message).is_err() {
+                return;
+            }
         }
     });
 
     let output_thread = thread::spawn(move || {
         let mut stdout = std::io::stdout().lock();
-        loop {
-            if let Okay(message) = rx.recv() {
-                serde_json::to_writer(&mut stdout, &message).unwrap();
-                stdout.write_all(b"\n").unwrap();
-                stdout.flush().unwrap();
-            }
+
+        while let Ok(message) = rx.recv() {
+            serde_json::to_writer(&mut stdout, &message).unwrap();
+            stdout.write_all(b"\n").unwrap();
+            stdout.flush().unwrap();
         }
     });
 
