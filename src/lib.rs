@@ -64,7 +64,7 @@ pub trait Node<Payload> {
 pub trait MultiThreadNode<Payload> {
     fn step(&mut self, input: Message<Payload>) -> Option<Message<Payload>>;
 
-    fn send_internal_message(&mut self) -> Option<Vec<Message<Payload>>>;
+    fn send_internal_message(&mut self) -> Vec<Message<Payload>>;
 }
 
 pub fn main_loop<S, Payload>() -> anyhow::Result<()>
@@ -117,10 +117,8 @@ where
         let mut state = state.lock().unwrap();
         let internal_messages = state.send_internal_message();
 
-        if let Some(messages) = internal_messages {
-            for message in messages {
-                tx.send(message).unwrap();
-            }
+        for message in internal_messages {
+            tx.send(message).unwrap();
         }
     });
 
