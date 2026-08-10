@@ -99,19 +99,17 @@ where
     let input_thread = thread::spawn(move || {
         let stdin = std::io::stdin().lock();
         let inputs = serde_json::Deserializer::from_reader(stdin).into_iter::<Message<Payload>>();
-        for input in inputs {
-            if let Ok(input) = input {
-                let reply_messages = {
-                    state_transition
-                        .lock()
-                        .expect("Failed to acquire lock")
-                        .step(input)
-                };
-                if let Some(messages) = reply_messages {
-                    for message in messages {
-                        if tx1.send(message).is_err() {
-                            return;
-                        }
+        for input in inputs.flatten() {
+            let reply_messages = {
+                state_transition
+                    .lock()
+                    .expect("Failed to acquire lock")
+                    .step(input)
+            };
+            if let Some(messages) = reply_messages {
+                for message in messages {
+                    if tx1.send(message).is_err() {
+                        return;
                     }
                 }
             }
