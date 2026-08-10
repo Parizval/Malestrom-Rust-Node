@@ -50,7 +50,7 @@ impl MultiThreadNode<MultiNodeBroadcastPayload> for MultiNodeBroadcast {
     fn step(
         &mut self,
         input: Message<MultiNodeBroadcastPayload>,
-    ) -> Option<Message<MultiNodeBroadcastPayload>> {
+    ) -> Option<Vec<Message<MultiNodeBroadcastPayload>>> {
         let mut reply = input.into_reply(Some(self.id));
 
         match reply.body.payload {
@@ -65,7 +65,7 @@ impl MultiThreadNode<MultiNodeBroadcastPayload> for MultiNodeBroadcast {
                 self.neighbours = self.known.keys().cloned().collect::<HashSet<String>>();
                 reply.body.payload = MultiNodeBroadcastPayload::InitOk;
                 self.id += 1;
-                Some(reply)
+                Some(vec![reply])
             }
             MultiNodeBroadcastPayload::InitOk => None,
 
@@ -75,7 +75,7 @@ impl MultiThreadNode<MultiNodeBroadcastPayload> for MultiNodeBroadcast {
                 self.storage.insert(message);
                 self.id += 1;
 
-                Some(reply)
+                Some(vec![reply])
             }
 
             MultiNodeBroadcastPayload::Read => {
@@ -85,7 +85,7 @@ impl MultiThreadNode<MultiNodeBroadcastPayload> for MultiNodeBroadcast {
 
                 self.id += 1;
 
-                Some(reply)
+                Some(vec![reply])
             }
             MultiNodeBroadcastPayload::Topology { mut topology } => {
                 self.topology = topology
@@ -94,7 +94,7 @@ impl MultiThreadNode<MultiNodeBroadcastPayload> for MultiNodeBroadcast {
 
                 reply.body.payload = MultiNodeBroadcastPayload::TopologyOk;
                 self.id += 1;
-                Some(reply)
+                Some(vec![reply])
             }
             MultiNodeBroadcastPayload::InternalMessage { data } => {
                 for value in data.clone() {
@@ -117,7 +117,7 @@ impl MultiThreadNode<MultiNodeBroadcastPayload> for MultiNodeBroadcast {
 
                 reply.body.payload = MultiNodeBroadcastPayload::InternalMessageOk { data };
                 self.id += 1;
-                Some(reply)
+                Some(vec![reply])
             }
             MultiNodeBroadcastPayload::InternalMessageOk { data } => {
                 for value in data.clone() {

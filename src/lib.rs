@@ -59,7 +59,7 @@ pub trait Node<Payload> {
 }
 
 pub trait MultiThreadNode<Payload> {
-    fn step(&mut self, input: Message<Payload>) -> Option<Message<Payload>>;
+    fn step(&mut self, input: Message<Payload>) -> Option<Vec<Message<Payload>>>;
 
     fn send_internal_message(&mut self) -> Vec<Message<Payload>>;
 }
@@ -99,16 +99,20 @@ where
     let input_thread = thread::spawn(move || {
         let stdin = std::io::stdin().lock();
         let inputs = serde_json::Deserializer::from_reader(stdin).into_iter::<Message<Payload>>();
-        for input in inputs.flatten() {
-            let reply = {
-                state_transition
-                    .lock()
-                    .expect("Failed to acquire lock")
-                    .step(input)
-            };
-            if let Some(reply) = reply {
-                if tx1.send(reply).is_err() {
-                    return;
+        for input in inputs {
+            if let Ok(input) = input {
+                let reply_messages = {
+                    state_transition
+                        .lock()
+                        .expect("Failed to acquire lock")
+                        .step(input)
+                };
+                if let Some(messages) = reply_messages {
+                    for message in messages {
+                        if tx1.send(message).is_err() {
+                            return;
+                        }
+                    }
                 }
             }
         }
